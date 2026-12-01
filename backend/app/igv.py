@@ -496,18 +496,30 @@ def _sample_junctions(sj: Path | None, chrom: str, start: int, end: int) -> dict
     return out
 
 
+def pygenometracks_python() -> str | None:
+    """The Python of a pyGenomeTracks environment ($PYGENOMETRACKS_PYTHON, or $COPILOT_HOME/envs/pygenometracks made
+    by ops/install_pygenometracks.sh), or None: then the site draws sashimi plots itself."""
+    import os
+    import subprocess
+    home = Path(os.environ.get("COPILOT_HOME") or settings.data_dir.parent)
+    for c in (os.environ.get("PYGENOMETRACKS_PYTHON"), str(home / "envs" / "pygenometracks" / "bin" / "python")):
+        if not c or not Path(c).is_file():
+            continue
+        if c not in _pgt_ok:
+            _pgt_ok[c] = subprocess.run([c, "-c", "import pygenometracks"], capture_output=True, timeout=120).returncode == 0
+        if _pgt_ok[c]:
+            return c
+    return None
+
+
+_pgt_ok: dict[str, bool] = {}
+
+
 def sashimi(job: dict, job_dir: Path, run_dir: Path, locus: str, mode: str = "sample", min_reads: int = 5,
-            fmt: str = "svg", event: str | None = None, title: str | None = None) -> bytes:
-    """A sashimi plot of the region: one row per sample (or per group, averaged), coverage as a filled area, splice
-    junctions as arcs labelled with their uniquely mapped reads, the event shaded, and the transcripts below."""
-    import io
-
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    from matplotlib.patches import PathPatch, Rectangle
-    from matplotlib.path import Path as MPath
-
+            fmt: str = "svg", event: str | None = None, title: str | None = None, engine: str = "auto") -> bytes:
+    """A sashimi plot of the region: one row per sample (or per group, averaged), coverage with the splice junctions
+    as arcs from exon to exon, labelled with their uniquely mapped reads, the event shaded, and the transcripts below.
+    Drawn with pyGenomeTracks when it is installed (engine "auto" / "pygenometracks"), else by the site ("builtin")."""
     if fmt not in ("svg", "png", "pdf"):
         raise IgvError("Format must be svg, png or pdf.")
     chrom, start, end = parse_locus(locus)
@@ -537,6 +549,89 @@ def sashimi(job: dict, job_dir: Path, run_dir: Path, locus: str, mode: str = "sa
     except IgvError:
         pass
     tx = sorted(tx, key=lambda t: (t["attributes"].get("tag") != "basic", t["start"]))[:8]
+    ev = None
+    if event:
+        try:
+            ev = parse_locus(event)
+        except IgvError:
+            ev = None
+    unit = "mean reads per sample" if mode == "group" else "reads"
+    heading = (title + " · " if title else "") + f"{chrom}:{start:,}-{end:,} · arcs: junction {unit} (uniquely mapped, ≥ {min_reads})"
+    py = pygenometracks_python() if engine in ("auto", "pygenometracks") else None
+    if engine == "pygenometracks" and not py:
+        raise IgvError("pyGenomeTracks is not installed on this server (ops/install_pygenometracks.sh).")
+    if py:
+        return _sashimi_pgt(py, rows, xs, tx, chrom, start, end, ev, min_reads, fmt, heading, cfg["reference"]["label"])
+    return _sashimi_builtin(rows, xs, nbins, tx, chrom, start, end, ev, min_reads, fmt, title, mode, cfg["reference"]["label"])
+
+
+def _sashimi_pgt(py: str, rows: list, xs: list, tx: list, chrom: str, start: int, end: int, ev, min_reads: int,
+                 fmt: str, heading: str, reference: str) -> bytes:
+    """Writes the tracks for pyGenomeTracks and runs sashimi_pgt.py with its Python."""
+    import subprocess
+    import tempfile
+    step = (end - start + 1) / len(xs)
+    with tempfile.TemporaryDirectory(prefix="sashimi-") as d:
+        d = Path(d)
+        ini = ["[title space]\nfile_type = spacer\nheight = 0.9\n"]      # the title goes here, above the first track
+        for i, (label, colour, cov, jn) in enumerate(rows):
+            with open(d / f"cov{i}.bedgraph", "w") as f:
+                for k, v in enumerate(cov):
+                    a, b = int(start - 1 + k * step), int(start - 1 + (k + 1) * step)
+                    if b > a:
+                        f.write(f"{chrom}\t{a}\t{b}\t{v:.3f}\n")
+            ini.append(f"[coverage {i}]\nfile = {d / f'cov{i}.bedgraph'}\ntitle = {label.replace('%', '%%')}\ncolor = {colour}\n"
+                       f"height = 2.4\nmin_value = 0\nnumber_of_bins = {len(xs)}\nfile_type = bedgraph\n")
+            kept = {k: v for k, v in jn.items() if v >= min_reads}
+            whole = {k: v for k, v in kept.items() if k[0] >= start - 1 and k[1] <= end}
+            for part, links, style in (("in", whole, "solid"), ("out", {k: v for k, v in kept.items() if k not in whole}, "dashed")):
+                if not links:
+                    continue
+                with open(d / f"jn{i}{part}.links", "w") as f:
+                    for (a, b), v in sorted(links.items()):
+                        # the intron is (a, b] in 0-based coordinates (_sj_rows): the arc runs from x = a, where the
+                        # exon before it ends, to x = b, where the next exon starts
+                        f.write(f"{chrom}\t{a}\t{a}\t{chrom}\t{b}\t{b}\t{v:g}\n")
+                ini.append(f"[junctions {i} {part}]\nfile = {d / f'jn{i}{part}.links'}\nfile_type = links\nlinks_type = arcs\n"
+                           f"color = {colour}\nline_style = {style}\ncompact_arcs_level = 1\n"
+                           f"overlay_previous = {'yes' if part == 'in' or not whole else 'share-y'}\n")
+            ini.append(f"[gap {i}]\nfile_type = spacer\nheight = 0.25\n")
+        if tx:
+            with open(d / "transcripts.gtf", "w") as f:
+                for t in tx:
+                    name = f"{t['name']} ({t['id']})"
+                    attrs = f'gene_id "{t["id"]}"; transcript_id "{t["id"]}"; gene_name "{name}"; transcript_name "{name}";'
+                    f.write(f"{chrom}\tsite\ttranscript\t{t['start'] + 1}\t{t['end']}\t.\t{t['strand']}\t.\t{attrs}\n")
+                    for e in t["exons"]:
+                        f.write(f"{chrom}\tsite\texon\t{e['start'] + 1}\t{e['end']}\t.\t{t['strand']}\t.\t{attrs}\n")
+            ini.append(f"[transcripts]\nfile = {d / 'transcripts.gtf'}\nfile_type = gtf\nprefered_name = transcript_name\n"
+                       f"merge_transcripts = false\ndisplay = stacked\nstyle = UCSC\nfontsize = 7\ncolor = #333333\n"
+                       f"height = {0.55 * len(tx) + 0.4:.2f}\nlabels_in_margin = true\n")
+        ini.append("[x-axis]\nfile_type = x_axis\nfontsize = 7\n")
+        if ev and ev[0] == chrom:
+            (d / "event.bed").write_text(f"{chrom}\t{ev[1] - 1}\t{ev[2]}\n")
+            ini.append(f"[event]\nfile = {d / 'event.bed'}\ntype = vhighlight\ncolor = #ffc400\nalpha = 0.15\n")
+        (d / "tracks.ini").write_text("\n".join(ini))
+        out = d / f"sashimi.{fmt}"
+        cmd = [py, str(Path(__file__).with_name("sashimi_pgt.py")), "--ini", str(d / "tracks.ini"),
+               "--region", f"{chrom}:{start}-{end}", "--out", str(out), "--title", heading, "--width", "25.4",
+               "--dpi", "200", "--note", f"{chrom}, {reference}. Dashed arcs: junctions that continue outside this region. Drawn with pyGenomeTracks."]
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        if p.returncode != 0 or not out.exists():
+            raise IgvError("pyGenomeTracks could not draw the plot: " + (p.stderr.strip().splitlines() or ["no output"])[-1][:300])
+        return out.read_bytes()
+
+
+def _sashimi_builtin(rows: list, xs: list, nbins: int, tx: list, chrom: str, start: int, end: int, ev, min_reads: int,
+                     fmt: str, title: str | None, mode: str, reference: str) -> bytes:
+    """The site's own sashimi plot (matplotlib), when pyGenomeTracks is not installed."""
+    import io
+
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import PathPatch, Rectangle
+    from matplotlib.path import Path as MPath
 
     n = len(rows)
     tx_h = 0.32 * max(1, len(tx)) + 0.3
@@ -546,12 +641,6 @@ def sashimi(job: dict, job_dir: Path, run_dir: Path, locus: str, mode: str = "sa
     hr = [1.25] * n + [tx_h]
     gs = fig.add_gridspec(n + 1, 1, height_ratios=hr, hspace=0.12, left=0.075, right=0.79,
                           top=1 - 0.75 / height, bottom=0.55 / height)
-    ev = None
-    if event:
-        try:
-            ev = parse_locus(event)
-        except IgvError:
-            ev = None
     for r, (label, colour, cov, jn) in enumerate(rows):
         ax = fig.add_subplot(gs[r])
         top = max(cov) if cov else 0
@@ -626,7 +715,7 @@ def sashimi(job: dict, job_dir: Path, run_dir: Path, locus: str, mode: str = "sa
         ax.spines[sp].set_visible(False)
     ax.ticklabel_format(axis="x", style="plain", useOffset=False)
     ax.tick_params(axis="x", labelsize=7.5)
-    ax.set_xlabel(f"{chrom} ({cfg['reference']['label']})", fontsize=8)
+    ax.set_xlabel(f"{chrom} ({reference})", fontsize=8)
     buf = io.BytesIO()
     fig.text(0.075, 0.12 / height, "Dashed arcs: junctions that continue outside this region.", fontsize=7, color="#666")
     fig.savefig(buf, format=fmt, dpi=200 if fmt == "png" else None)

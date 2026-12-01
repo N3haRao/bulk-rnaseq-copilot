@@ -175,8 +175,23 @@ export default function Igv() {
         <p className="muted small">Reads: {cfg.bam_source}. <button type="button" className="link" onClick={() => setPicking(!picking)}>Use other BAMs</button></p>
       )}
       {picking && <ServerPicker mode="files" accept={[".bam"]} onPick={chooseBams} onClose={() => setPicking(false)} />}
+      <div className="igv-layout">
+        {rows.length > 0 && (
+          <aside className="igv-events">
+            <strong className="small">Events ({rows.length})</strong>
+            {rows.map((r, i) => (
+              <button type="button" key={i} className={r === current ? "igv-event active" : "igv-event"}
+                onClick={() => setParams({ module, locus: r._locus, event: r._event ?? "" })}>
+                <span>{label(r)}</span>
+                <span className={`small ${Number(dpsi(r)) > 0 ? "up" : "down"}`}>{dpsi(r) ? fmtNum(Number(dpsi(r)), 2) : ""}</span>
+              </button>
+            ))}
+          </aside>
+        )}
+        <div ref={div} className="igv-host" />
+      </div>
       {cfg && cfg.reference.ready && cfg.groups.some((g) => g.tracks.length) && sashimiLocus && (
-        <section className="card sashimi">
+        <section className="card sashimi" style={{ marginTop: 12 }}>
           <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
             <strong>Sashimi plot</strong>
             <span className="muted small">{sashimiLocus}</span>
@@ -188,7 +203,7 @@ export default function Igv() {
             <label className="small">Junctions with at least{" "}
               <input type="number" min={1} value={minReads} style={{ width: 64 }}
                 onChange={(e) => setMinReads(Math.max(1, Number(e.target.value) || 1))} /> reads</label>
-            <button type="button" className="secondary" onClick={sashimiOfView} title="Use the region shown in IGV below">Plot the IGV view</button>
+            <button type="button" className="secondary" onClick={sashimiOfView} title="Use the region shown in IGV above">Plot the IGV view</button>
           </div>
           {sashimiErr && <Notice kind="fail">{sashimiErr}</Notice>}
           {sashimiLoading && !sashimiErr && <p className="muted small"><span className="spinner" /> Drawing the sashimi plot (reads the coverage of every BAM)…</p>}
@@ -207,21 +222,6 @@ export default function Igv() {
           </div>
         </section>
       )}
-      <div className="igv-layout">
-        {rows.length > 0 && (
-          <aside className="igv-events">
-            <strong className="small">Events ({rows.length})</strong>
-            {rows.map((r, i) => (
-              <button type="button" key={i} className={r === current ? "igv-event active" : "igv-event"}
-                onClick={() => setParams({ module, locus: r._locus, event: r._event ?? "" })}>
-                <span>{label(r)}</span>
-                <span className={`small ${Number(dpsi(r)) > 0 ? "up" : "down"}`}>{dpsi(r) ? fmtNum(Number(dpsi(r)), 2) : ""}</span>
-              </button>
-            ))}
-          </aside>
-        )}
-        <div ref={div} className="igv-host" />
-      </div>
     </div>
   );
 }

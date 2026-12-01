@@ -68,11 +68,20 @@ def event_span(row: dict) -> tuple[str, int, int] | None:
 
 
 def locus_for(row: dict) -> str | None:
-    """'chr:start-end' around a row's event, padded so its flanking exons show."""
+    """'chr:start-end' to open a row's event at: the whole event with the exons on either side, so the junction arcs
+    of a sashimi plot run from exon to exon. rMATS gives that span as region_start/region_end (the flanking exons
+    included; event_start/event_end is only the alternative exon); otherwise the event is padded so they show."""
     sp = event_span(row)
     if not sp:
         return None
     chrom, lo, hi = sp
+    try:
+        r_lo, r_hi = sorted((int(float(row["region_start"])), int(float(row["region_end"]))))
+    except (KeyError, TypeError, ValueError):
+        r_lo = r_hi = None
+    if r_lo is not None and r_lo <= lo and r_hi >= hi:
+        pad = max(50, int((r_hi - r_lo) * 0.05))
+        return f"{chrom}:{max(1, r_lo - pad)}-{r_hi + pad}"
     pad = max(MIN_PAD, int((hi - lo) * PAD_FRACTION))
     return f"{chrom}:{max(1, lo - pad)}-{hi + pad}"
 

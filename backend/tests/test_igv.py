@@ -60,6 +60,9 @@ def env(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("row,locus", [
     ({"chr": "chr1", "event_start": "1001", "event_end": "8400"}, "chr1:1-10619"),             # rMATS / SUPPA2
+    # rMATS skipped exon 4001-4120: opened on the whole event (flanking exons 1001-1300 and 8001-8400), 5% each side
+    ({"chr": "chr1", "event_start": "4001", "event_end": "4120", "region_start": "1001", "region_end": "8400"}, "chr1:632-8769"),
+    ({"chr": "chr1", "event_start": "4001", "event_end": "4120", "region_start": "NA", "region_end": "NA"}, "chr1:3851-4270"),
     ({"chr": "chr2", "event_start": "50000", "event_end": "50100"}, "chr2:49850-50250"),          # small event: 150 bp each side
     ({"chr": "chr3", "junction": "120345-121000", "lsv_id": "G:s:120000-120100"}, "chr3:120149-121196"),   # MAJIQ
     ({"chr": "chr1"}, None), ({"gene": "x", "event_start": 1, "event_end": 2}, None), ({"chr": "NA", "start": 1, "end": 2}, None),

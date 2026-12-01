@@ -210,3 +210,60 @@ def test_sashimi_size_does_not_depend_on_junctions_outside_the_region(env, monke
     w1, h1 = size("chr1:500-8900")
     w2, h2 = size("chr1:3900-4300")
     assert w1 == w2 == 2000 and h1 == h2            # 10 in at 200 dpi, same height for the same samples
+
+
+# ---- sashimi plots with pyGenomeTracks (Dr. Hari, 20 Nov) ---------------------------------------------------
+def test_sashimi_tracks_for_pygenometracks(env, monkeypatch, tmp_path):
+    """The site writes pyGenomeTracks tracks: coverage per sample with its junctions overlaid, each junction an arc
+    from the end of one exon to the start of the next, with its reads as the score."""
+    import subprocess
+    monkeypatch.setattr(igv, "coverage", fake_coverage)
+    fake_py = tmp_path / "python"
+    fake_py.write_text("")
+    monkeypatch.setenv("PYGENOMETRACKS_PYTHON", str(fake_py))
+    igv._pgt_ok[str(fake_py)] = True
+    seen = {}
+
+    def run(cmd, **kw):
+        d = Path(cmd[cmd.index("--ini") + 1]).parent
+        seen["ini"] = (d / "tracks.ini").read_text()
+        seen["links"] = (d / "jn0in.links").read_text()
+        seen["cmd"] = cmd
+        Path(cmd[cmd.index("--out") + 1]).write_bytes(b"<?xml fake")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+    from pathlib import Path
+    monkeypatch.setattr(subprocess, "run", run)
+    igv.prepare_reference("human", wait=True)
+    assert igv.sashimi(env["job"], env["jd"], env["run"], "chr1:500-8900", "sample", 5, "svg", "chr1:1001-8400") == b"<?xml fake"
+    ini = seen["ini"]
+    assert ini.count("file_type = bedgraph") == 6 and ini.count("overlay_previous = yes") == 6
+    assert "links_type = arcs" in ini and "type = vhighlight" in ini and "file_type = gtf" in ini
+    # exon 1 ends at 1300, exon 2 starts at 4001 (1-based): the arc runs from x = 1300 to x = 4000 (0-based)
+    assert "chr1\t1300\t1300\tchr1\t4000\t4000\t10\n" in seen["links"]
+    assert "chr1\t9000" not in seen["links"]                          # 1 read: below min_reads
+    assert seen["cmd"][1].endswith("sashimi_pgt.py") and "--region" in seen["cmd"]
+
+
+def test_sashimi_without_pygenometracks_falls_back(env, monkeypatch, tmp_path):
+    monkeypatch.setattr(igv, "coverage", fake_coverage)
+    monkeypatch.setenv("PYGENOMETRACKS_PYTHON", str(tmp_path / "missing"))
+    monkeypatch.setenv("COPILOT_HOME", str(tmp_path / "home"))
+    assert igv.pygenometracks_python() is None
+    assert igv.sashimi(env["job"], env["jd"], env["run"], "chr1:500-8900", fmt="svg").startswith(b"<?xml")
+    with pytest.raises(igv.IgvError, match="pyGenomeTracks is not installed"):
+        igv.sashimi(env["job"], env["jd"], env["run"], "chr1:500-8900", engine="pygenometracks")
+
+
+@pytest.mark.skipif(not __import__("os").environ.get("PYGENOMETRACKS_PYTHON"),
+                    reason="set PYGENOMETRACKS_PYTHON to a Python with pyGenomeTracks (ops/install_pygenometracks.sh)")
+@pytest.mark.parametrize("fmt,magic", [("svg", b"<?xml"), ("png", b"\x89PNG"), ("pdf", b"%PDF")])
+def test_sashimi_with_real_pygenometracks(env, monkeypatch, fmt, magic):
+    monkeypatch.setattr(igv, "coverage", fake_coverage)
+    igv.prepare_reference("human", wait=True)
+    for mode in ("sample", "group"):
+        data = igv.sashimi(env["job"], env["jd"], env["run"], "chr1:500-8900", mode, 5, fmt, "chr1:1001-8400", "DEMO1 SE",
+                           engine="pygenometracks")
+        assert data.startswith(magic) and len(data) > 1000
+    if fmt == "svg":
+        svg = data.decode()
+        assert "Drawn with pyGenomeTracks" in svg and "KO (mean of 3)" in svg and "DEMO1 (T1)" in svg

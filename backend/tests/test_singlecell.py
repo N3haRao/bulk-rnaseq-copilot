@@ -290,3 +290,21 @@ def test_a_looping_answer_is_shortened():
     out = sc.dedupe_answer(loop)
     assert out.count("Let me check again") == 1 and out.endswith("was shortened.)")
     assert sc.dedupe_answer("A is up. B is down.") == "A is up. B is down."
+
+
+def test_a_wrong_ranking_claim_is_labelled(env):
+    jid = fake_finished(env)
+    rd = sc.run_dir(sc.root() / jid)
+    (rd / "SC09_pseudobulk_de" / "pseudobulk_summary.json").write_text(json.dumps({"tested": True, "cell_types": {
+        "Monocytes": {"n_significant": 1103, "n_up": 731, "n_down": 372}, "CD4+ T cells": {"n_significant": 274, "n_up": 247, "n_down": 27},
+        "mixed (CD4+ T cells)": {"n_significant": 22, "n_up": 21, "n_down": 1}}}))
+    ctx = sc.chat_context(jid, "Which cell types respond most?")
+    assert ctx["which_respond_most"].startswith("Ranked by number of significant genes (most first): 1. Monocytes: 1,103")
+    wrong = "CD4+ T cells respond most to interferon, with 274 significant genes, the highest number among all cell types."
+    llm = ScriptedLLM([{"answer": wrong}, {"answer": "Monocytes respond most (1,103 significant genes), then CD4+ T cells (274)."}])
+    t = sc.chat(jid, "Which cell types respond most to interferon?", llm=llm)["transcript"]
+    assert t[-1]["role"] == "guardrail" and "puts Monocytes first (1,103)" in t[-1]["text"] and "CD4+ T cells has 274" in t[-1]["text"]
+    t = sc.chat(jid, "and again?", llm=llm)["transcript"]
+    assert t[-1]["role"] == "assistant"                                               # right: no label
+    assert sc.ranking_problems("CD4+ T cells do not respond most.", list(json.loads(
+        (rd / "SC09_pseudobulk_de" / "pseudobulk_summary.json").read_text())["cell_types"].items())) == []

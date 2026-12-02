@@ -120,7 +120,7 @@ function FastqSetup() {
         Raw sequencing files that are already on the server are trimmed, aligned and counted with the code bank's
         FASTQ pipeline (<code>later/</code>: fastp, STAR, Salmon, tximport, rMATS). The counts then go through the normal setup and
         analysis, and the splicing and isoform analyses start on their own once that analysis has finished.
-        Already have a counts table and a sample table? <Link to="/">Upload them on the start page</Link>.
+        Already have a counts table and a sample table? <Link to="/bulk">Upload them on the start page</Link>.
       </p>
       {error && <Notice kind="fail">{error}</Notice>}
 

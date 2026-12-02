@@ -1,4 +1,4 @@
-# RNA-seq analysis site 
+# Omics Copilot
 
 A no-code website where a wet-lab biologist uploads a raw counts table and a sample table and gets a standard bulk RNA-seq analysis: input checks, QC, PCA, DESeq2 differential expression, volcano/MA plots, heatmap, pathway enrichment and a report with a methods paragraph.
 
@@ -11,8 +11,8 @@ All analysis is done by the tested R scripts in the [rnaseq-codebank](https://gi
 You need R 4.3 or newer, Python 3.11 or newer, Node.js 20 or newer and git.
 
 ```bash
-git clone --recurse-submodules https://github.com/N3haRao/bulk-rnaseq-copilot.git
-cd bulk-rnaseq-copilot
+git clone --recurse-submodules https://github.com/N3haRao/omics-copilot.git
+cd omics-copilot
 
 # 1. R packages for the code bank (once, takes a while) and the example datasets
 cd codebank
@@ -87,6 +87,22 @@ How it works:
 ### Running on Ada (Apptainer)
 
 `containers/` has the Apptainer images (the site with R, the code bank and the FASTQ tools; Ollama for the model), `build.sh`, and SLURM scripts for Ada. `containers/ada/site.slurm` runs the site behind an ssh tunnel, and `containers/ada/upstream.slurm` runs the FASTQ steps as a batch job. See [containers/README.md](containers/README.md).
+
+### Omics Copilot: one site, several kinds of data
+
+The start page asks what kind of data you have: **Bulk RNA-seq** (everything above and below, now under `/bulk`), **Single-cell RNA-seq** (`/sc`), and placeholders for what comes next (CUT&RUN / CUT&Tag, with its own code bank). `GET /api/data-types` lists them with their status: a kind whose software is not installed on the server says so and how to install it. Earlier links (`/runs/<id>`, `/datasets/<id>`, `/fastq`, `/compare`) still work; "My analyses" lists bulk and single-cell analyses.
+
+### Single-cell RNA-seq (`/sc`)
+
+Runs the code bank's `scrna` module (code bank v0.8.0+) with its own R: `codebank/scrna/install/install_scrna.sh` once per server puts R with Seurat, scDblFinder, harmony, SingleR, speckle and DESeq2 in `$COPILOT_HOME/envs/scrna` (or set `SCRNA_RSCRIPT`). Cell-type references are downloaded from Bioconductor's ExperimentHub on first use and cached in `$COPILOT_HOME/cache/experimenthub`.
+
+1. **Your data:** a folder on the server with one 10x output per sample (Cell Ranger's `filtered_feature_bc_matrix/`, also inside `outs/`, gzipped or not, or one `.h5` per sample), chosen with the server picker and used where it is; or a Seurat / SingleCellExperiment `.rds` (then choose the cell-metadata column that names the samples); or an uploaded `.zip` of sample folders or `.rds`. The page lists the samples and their cell counts.
+2. **Describe your experiment:** the setup assistant (the open-weight model) reads the description and the sample names and fills in each sample's group, the donor for paired designs (the same donor in both groups), the control and the cell-type reference that fits the tissue (Monaco for human blood, ImmGen for mouse immune cells, ...). It cannot leave samples out, choose methods or decide what the cells are. Without the model, rules read groups and donors from names like `donor101_ctrl`.
+3. **Setup and check:** edit anything in the table; "Check the setup" says what will run (paired design, at least 2 samples per group for the comparisons, a donor that appears in both groups, ...).
+4. **Results** (`/sc/<id>`): live progress per step, then tabs for the overview, cell types (with each cluster's markers, to check the labels), composition (propeller), genes per cell type (pseudobulk DESeq2: pick a cell type, search, significant only), quality (QC per sample, flags, doublets), methods & files (every table, everything as .zip, the Seurat object as .rds) and a chat about the results.
+5. **Guardrails:** the chat answers from the run's own files. A sentence that gives a cluster another cell type than the code bank's SingleR label, or makes a finding about a sample that the QC flags do not, is labelled as the assistant's own observation, with what the code bank found.
+
+Jobs live in `data/scrna/<id>/` (`job.json`, `samples.csv`, `config.yaml`, `console.log`, `runs/<code-bank run folder>/`); uploads in `data/scrna/uploads/`. Code: `backend/app/singlecell.py`, `frontend/src/pages/SingleCell.tsx`, `ScRun.tsx`, `OmicsHome.tsx`; tests: `backend/tests/test_singlecell.py` (`SCRNA_RSCRIPT=...` adds an end-to-end run of the real module).
 
 ### Splicing and isoform analyses ("Splicing & isoforms" tab)
 

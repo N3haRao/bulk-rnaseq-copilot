@@ -592,7 +592,76 @@ export const api = {
   },
   options: () =>
     request<{ parameters: Record<string, { type: string; values?: string[]; default: unknown; description?: string }> }>("/api/options"),
+  dataTypes: () => request<DataType[]>("/api/data-types"),
+  sc: {
+    status: () => request<ScStatus>("/api/sc/status"),
+    upload: (file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      return request<{ upload_id: string; path: string; kind: "tenx" | "rds" }>("/api/sc/uploads", { method: "POST", body: form });
+    },
+    inspect: (input: ScInput) => request<ScInputInfo>("/api/sc/inspect", json(input)),
+    assist: (samples: ScSample[], messages: ScMessage[], current: Partial<ScSpec>) =>
+      request<ScProposal>("/api/sc/assist", json({ samples, messages, current })),
+    check: (spec: ScSpec) => request<{ ok: boolean; lines: { status: "pass" | "note" | "fail"; text: string }[] }>("/api/sc/check", json(spec)),
+    start: (spec: ScSpec) => request<ScJob>("/api/sc/jobs", json(spec)),
+    jobs: () => request<ScJob[]>("/api/sc/jobs"),
+    job: (id: string) => request<ScOverview>(`/api/sc/jobs/${id}`),
+    cancel: (id: string) => request<ScJob>(`/api/sc/jobs/${id}/cancel`, { method: "POST" }),
+    de: (id: string, cellType: string, q = "", significant = false) =>
+      request<{ cell_type: string; total: number; rows: ScDeRow[] }>(
+        `/api/sc/jobs/${id}/de?` + new URLSearchParams({ cell_type: cellType, q, significant: String(significant) })),
+    chat: (id: string) => request<{ transcript: ScMessage[] }>(`/api/sc/jobs/${id}/chat`),
+    ask: (id: string, question: string) => request<{ transcript: ScMessage[] }>(`/api/sc/jobs/${id}/chat`, json({ question })),
+  },
 };
+
+export interface DataType {
+  id: string; title: string; status: "ready" | "not_installed" | "coming"; path: string | null; description: string; why?: string | null; runs?: number;
+}
+export interface ScStatus {
+  available: boolean; why: string | null; references: Record<string, string>;
+  settings: Record<string, (string | number)[]>; steps: { name: string; description: string }[];
+}
+export interface ScInput { server?: string; upload_id?: string; sample_column?: string }
+export interface ScSample { sample: string; format?: string; cells?: number | null; values?: Record<string, string> }
+export interface ScInputInfo {
+  kind: "tenx" | "rds"; path: string; samples: ScSample[]; skipped: string[]; columns: Record<string, string[]>;
+  object?: string; n_cells?: number; n_genes?: number; sample_columns?: string[]; sample_column?: string;
+}
+export interface ScMessage { role: "user" | "assistant" | "guardrail"; text: string; files?: string[]; model?: string; at?: string }
+export interface ScSpec extends ScInput {
+  title?: string; description?: string; groups: Record<string, string>; donors?: Record<string, string>;
+  reference_level: string; test_level: string; annotation_reference: string; organism?: string | null;
+  settings?: Record<string, string | number>; setup_origin?: string; transcript?: ScMessage[];
+}
+export interface ScProposal {
+  reply: string; groups: Record<string, string>; donors: Record<string, string>; reference_level: string | null; test_level: string | null;
+  annotation_reference: string; settings: Record<string, string | number>; organism?: string | null; origin: string; notes: string[];
+}
+export interface ScJob {
+  id: string; title: string; status: JobStatus; created: string; finished: string | null; samples: string[];
+  config: Record<string, unknown>; error?: string | null;
+}
+export interface ScStep { name: string; description: string; status: "waiting" | "running" | "success" | "failed" | "stopped"; seconds: number | null }
+export interface ScDeRow { gene: string; gene_id: string; baseMean: string; log2FoldChange: string; padj: string; pvalue: string; significant: string; direction: string }
+export interface ScOverview extends ScJob {
+  started: string | null; description: string; groups: Record<string, string>; donors: Record<string, string>;
+  input: { kind: string; path: string; server?: string | null; upload_id?: string | null; sample_column?: string | null };
+  steps: ScStep[]; progress: number; log_tail: string[]; run_id?: string; headline?: string[];
+  summary?: Record<string, any>; validation?: { checks: { id: string; status: string; message: string }[] } | null;
+  qc?: { rule: string; cells_before: number; cells_after: number; flags: { sample_id: string; flag: string; message: string }[] } | null;
+  qc_per_sample?: Record<string, string>[]; doublets?: Record<string, any> | null; clusters?: Record<string, any> | null;
+  cell_types?: Record<string, any> | null; cell_types_per_cluster?: Record<string, string>[]; markers?: { top_markers: Record<string, string[]> } | null;
+  composition?: Record<string, any> | null; composition_test?: Record<string, string>[];
+  pseudobulk?: { tested?: boolean; reason?: string; significance_rule?: string; sign_convention?: string; design_formula?: string;
+    cell_types?: Record<string, { n_cells: number; samples: Record<string, number>; n_genes_tested: number; n_significant: number; n_up: number; n_down: number;
+      top_up: string[]; top_down: string[]; covariates_used: string[] }>; not_tested?: Record<string, string> };
+  methods_md?: string | null; figures?: Figure[]; tables?: { path: string; label: string }[];
+}
+
+export const scFileUrl = (id: string, path: string, download = false) =>
+  `/api/sc/jobs/${id}/files/${path}` + (download ? "?download=true" : "");
 
 export const chatFileUrl = (jobId: string, convId: string, path: string, download = false) =>
   `/api/runs/${jobId}/chats/${convId}/files/${path}` + (download ? "?download=true" : "");

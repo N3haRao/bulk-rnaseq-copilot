@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 
-from . import code_bundle, codebank, comparisons, extras, fastq, geo, igv, report, results, secrets_store, server_files, uploads
+from . import code_bundle, codebank, comparisons, extras, fastq, geo, igv, report, results, secrets_store, server_files, singlecell, uploads
 from .config import settings
 from .jobs import jobs
 from .chat import model as chat_model
@@ -35,10 +35,12 @@ async def lifespan(app: FastAPI):
     comparisons.comparisons.recover()
     fastq.jobs_root().mkdir(parents=True, exist_ok=True)
     fastq.fastq_jobs.recover()
+    singlecell.root().mkdir(parents=True, exist_ok=True)
+    singlecell.sc_jobs.recover()
     yield
 
 
-app = FastAPI(title="RNA-seq analysis", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Omics Copilot", version="0.1.0", lifespan=lifespan)
 
 
 def _not_found(what: str):
@@ -889,6 +891,122 @@ def comparison_report_pdf(cid: str):
     except report.ReportError as e:
         raise HTTPException(status_code=503, detail=str(e))
     return FileResponse(p, filename=f"comparison_{cid}.pdf", media_type="application/pdf")
+
+
+# ---- Data types (the home page) ---------------------------------------------------------------------
+@app.get("/api/data-types")
+def data_types() -> list[dict]:
+    """The kinds of data the site analyses, for the home page."""
+    sc = singlecell.status()
+    return [
+        {"id": "bulk", "title": "Bulk RNA-seq", "status": "ready", "path": "/bulk",
+         "description": "Counts tables, GEO datasets or raw FASTQ files: QC, PCA, DESeq2, pathways, splicing and isoforms, comparisons of studies.",
+         "runs": len(jobs.all_jobs())},
+        {"id": "scrna", "title": "Single-cell RNA-seq", "status": "ready" if sc["available"] else "not_installed", "path": "/sc",
+         "description": "10x count matrices per sample: cell QC, doublets, clusters, cell types, composition and differential expression per cell type.",
+         "why": sc["why"], "runs": len(singlecell.sc_jobs.all())},
+        {"id": "cutrun", "title": "CUT&RUN / CUT&Tag", "status": "coming", "path": None,
+         "description": "Chromatin profiling: alignment, peaks, differential binding. Comes with its own code bank."},
+    ]
+
+
+# ---- Single-cell RNA-seq ---------------------------------------------------------------------------
+def _sc(fn, *a, **k):
+    try:
+        return fn(*a, **k)
+    except singlecell.ScError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    except KeyError:
+        _not_found("Single-cell analysis")
+
+
+@app.get("/api/sc/status")
+def sc_status() -> dict:
+    return singlecell.status()
+
+
+@app.post("/api/sc/uploads")
+def sc_upload(file: UploadFile = File(...)) -> dict:
+    return _sc(singlecell.save_upload, file.filename or "upload", file.file)
+
+
+@app.post("/api/sc/inspect")
+def sc_inspect(spec: dict) -> dict:
+    return _sc(singlecell.inspect, spec)
+
+
+class ScAssist(BaseModel):
+    samples: list[dict]
+    messages: list[dict] = []
+    current: dict = {}
+
+
+@app.post("/api/sc/assist")
+def sc_assist(body: ScAssist) -> dict:
+    return singlecell.assist(body.samples, body.messages, body.current)
+
+
+@app.post("/api/sc/check")
+def sc_check(spec: dict) -> dict:
+    return _sc(singlecell.check, spec)
+
+
+@app.post("/api/sc/jobs")
+def sc_start(spec: dict) -> dict:
+    return _sc(singlecell.sc_jobs.start, spec)
+
+
+@app.get("/api/sc/jobs")
+def sc_list() -> list[dict]:
+    return [{k: j.get(k) for k in ("id", "title", "status", "created", "finished", "samples", "config")} for j in singlecell.sc_jobs.all()]
+
+
+@app.get("/api/sc/jobs/{jid}")
+def sc_get(jid: str) -> dict:
+    return _sc(singlecell.overview, jid)
+
+
+@app.post("/api/sc/jobs/{jid}/cancel")
+def sc_cancel(jid: str) -> dict:
+    return _sc(singlecell.sc_jobs.cancel, jid)
+
+
+@app.get("/api/sc/jobs/{jid}/de")
+def sc_de(jid: str, cell_type: str, q: str = "", significant: bool = False, limit: int = 200) -> dict:
+    return _sc(singlecell.de_table, jid, cell_type, q, significant, min(max(limit, 1), 2000))
+
+
+@app.get("/api/sc/jobs/{jid}/files/{rel:path}")
+def sc_file(jid: str, rel: str, download: bool = False):
+    p = _sc(singlecell.safe_file, jid, rel)
+    return FileResponse(p, filename=p.name if download else None,
+                        content_disposition_type="attachment" if download else "inline")
+
+
+@app.get("/api/sc/jobs/{jid}/download")
+def sc_download(jid: str):
+    z = _sc(singlecell.bundle, jid)
+    return FileResponse(z, filename=z.name, media_type="application/zip")
+
+
+@app.get("/api/sc/jobs/{jid}/object")
+def sc_object(jid: str):
+    p = _sc(singlecell.seurat_object, jid)
+    return FileResponse(p, filename=f"seurat_{jid}.rds", media_type="application/octet-stream")
+
+
+class ScQuestion(BaseModel):
+    question: str = Field(min_length=1, max_length=4000)
+
+
+@app.get("/api/sc/jobs/{jid}/chat")
+def sc_chat_get(jid: str) -> dict:
+    return {"transcript": _sc(singlecell.transcript, jid)}
+
+
+@app.post("/api/sc/jobs/{jid}/chat")
+def sc_chat(jid: str, body: ScQuestion) -> dict:
+    return _sc(singlecell.chat, jid, body.question)
 
 
 # ---- Frontend (built React app) ---------------------------------------------------------------

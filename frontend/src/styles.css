@@ -263,3 +263,12 @@ tr.clickable:hover td { background: var(--surface-2); }
   .topbar { flex-wrap: wrap; padding: 10px 16px; gap: 6px 16px; }
   .topbar nav { flex-wrap: wrap; gap: 6px 14px; }
 }
+
+/* Home: choose the kind of data */
+.type-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 16px; }
+.type-card { display: flex; flex-direction: column; color: inherit; text-decoration: none; margin: 0; transition: border-color .15s, transform .15s; }
+a.type-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+.type-card h2 { margin: 6px 0 4px; }
+.type-card.disabled { opacity: 0.6; }
+.type-icon { font-size: 1.8rem; }
+.type-foot { display: flex; gap: 10px; align-items: center; margin-top: auto; padding-top: 8px; }

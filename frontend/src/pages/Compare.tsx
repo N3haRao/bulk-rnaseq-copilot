@@ -79,7 +79,7 @@ export default function Compare() {
           <h2>Analyses on this site</h2>
           {available === null && <p><span className="spinner" /> Loading…</p>}
           {available && !runs.length && (
-            <p className="muted">No finished analyses yet. <Link to="/">Run one</Link> (or import a GEO dataset) first.</p>
+            <p className="muted">No finished analyses yet. <Link to="/bulk">Run one</Link> (or import a GEO dataset) first.</p>
           )}
           {runs.length > 0 && (
             <div className="table-wrap">

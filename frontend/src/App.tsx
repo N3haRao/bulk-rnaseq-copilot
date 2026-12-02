@@ -8,15 +8,19 @@ import Compare from "./pages/Compare";
 import Fastq from "./pages/Fastq";
 import Comparison from "./pages/Comparison";
 import Igv from "./pages/Igv";
+import OmicsHome from "./pages/OmicsHome";
+import SingleCell from "./pages/SingleCell";
+import ScRun from "./pages/ScRun";
 
 export default function App() {
   return (
     <>
       <header className="topbar">
-        <Link to="/" className="brand">BulkRNAseq Copilot</Link>
+        <Link to="/" className="brand">Omics Copilot</Link>
         <nav>
-          <NavLink to="/" end>New analysis</NavLink>
-          <NavLink to="/fastq">From FASTQ</NavLink>
+          <NavLink to="/" end>Home</NavLink>
+          <NavLink to="/bulk">Bulk RNA-seq</NavLink>
+          <NavLink to="/sc">Single-cell</NavLink>
           <NavLink to="/runs">My analyses</NavLink>
           <NavLink to="/compare">Compare studies</NavLink>
           <NavLink to="/settings">Settings</NavLink>
@@ -24,7 +28,10 @@ export default function App() {
       </header>
       <main className="page">
         <Routes>
-          <Route path="/" element={<Home />} />
+          <Route path="/" element={<OmicsHome />} />
+          <Route path="/bulk" element={<Home />} />
+          <Route path="/sc" element={<SingleCell />} />
+          <Route path="/sc/:jobId" element={<ScRun />} />
           <Route path="/datasets/:uploadId" element={<Dataset />} />
           <Route path="/fastq" element={<Fastq />} />
           <Route path="/fastq/:jobId" element={<Fastq />} />
@@ -34,7 +41,7 @@ export default function App() {
           <Route path="/compare" element={<Compare />} />
           <Route path="/compare/:id" element={<Comparison />} />
           <Route path="/settings" element={<Settings />} />
-          <Route path="*" element={<p>Page not found. <Link to="/">Start a new analysis</Link>.</p>} />
+          <Route path="*" element={<p>Page not found. <Link to="/">Go to the start page</Link>.</p>} />
         </Routes>
       </main>
     </>

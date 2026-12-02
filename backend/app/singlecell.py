@@ -823,8 +823,9 @@ You get a summary of the analysis's own results (JSON), lookups for what the que
 Answer in JSON: "answer" (plain prose, at most about 150 words, numbers from the results; say each fact once) and
 "files" (the result files the answer comes from).
 How to read the results:
-- "de_ranking": cell types ranked by their number of significant genes (pseudobulk DESeq2, test vs reference). Use it for
-  questions such as which cell types respond most.
+- "which_respond_most": the code bank's ranking of cell types by number of significant genes, as a sentence. For questions
+  such as which cell types respond most, answer from it: number 1 there is the cell type with the most significant genes.
+- "de_ranking": the same ranking with each cell type's up / down counts and top genes.
 - "gene_lookup": a gene the question names, in every cell type where it was tested (log2FC, padj, significant). A cell type
   missing there did not test that gene (too few counts) or was not tested at all ("not_tested").
 - "cell_type_lookup": the top genes of a cell type the question names.
@@ -857,6 +858,7 @@ def chat_context(job_id: str, question: str = "") -> dict:
     ranking = sorted(((k, v) for k, v in (pb.get("cell_types") or {}).items()), key=lambda kv: -kv[1].get("n_significant", 0))
     as_list = lambda x: x if isinstance(x, list) else ([] if x is None else [x])  # noqa: E731
     ctx = {
+        "which_respond_most": ranking_sentence(ranking),
         "comparison": f"{cfg.get('test_level')} (test) vs {cfg.get('reference_level')} (reference)",
         "design": "paired by donor" if cfg.get("covariates") else "unpaired",
         "samples": {g: sum(1 for x in ov["groups"].values() if x == g) for g in sorted(set(ov["groups"].values()))},
@@ -910,6 +912,41 @@ def chat_context(job_id: str, question: str = "") -> dict:
             break
         trim(ctx)
     return ctx
+
+
+def ranking_sentence(ranking: list) -> str:
+    if not ranking:
+        return "Differential expression was not tested, so there is no ranking."
+    parts = [f"{i}. {k}: {v.get('n_significant', 0):,} significant genes ({v.get('n_up', 0):,} up, {v.get('n_down', 0):,} down)"
+             for i, (k, v) in enumerate(ranking, 1)]
+    return "Ranked by number of significant genes (most first): " + "; ".join(parts) + "."
+
+
+MOST_CLAIM = re.compile(r"\b(respond(?:s|ed|ing)?\s+(?:the\s+)?(?:most|strongest)|strongest\s+response|most\s+(?:responsive|affected|changed|"
+                        r"significant|differentially\s+expressed|DEGs?)|highest\s+number\s+of|largest\s+number\s+of|most\s+(?:genes|DEGs))\b", re.I)
+
+
+def ranking_problems(text: str, ranking: list) -> list[str]:
+    """Sentences that put another cell type first than the code bank's ranking (by number of significant genes)."""
+    if not ranking:
+        return []
+    from .agents.claims import NEGATION, split
+    first, top = ranking[0][0], ranking[0][1]
+    names = sorted((k for k, _ in ranking), key=len, reverse=True)
+    out = []
+    for sentence in split(text):
+        if not MOST_CLAIM.search(sentence) or NEGATION.search(sentence):
+            continue
+        named = []
+        rest = sentence
+        for k in names:                                   # longest names first: "mixed (CD4+ T cells)" before "CD4+ T cells"
+            if k.lower() in rest.lower():
+                named.append(k)
+                rest = re.sub(re.escape(k), " ", rest, flags=re.I)
+        if named and first not in named:
+            n = dict(ranking)[named[0]].get("n_significant", 0)
+            out.append(f"{named[0]} has {n:,} significant genes; the code bank's ranking puts {first} first ({top.get('n_significant', 0):,})")
+    return out
 
 
 def dedupe_answer(text: str) -> str:
@@ -985,16 +1022,23 @@ def chat(job_id: str, question: str, llm=None) -> dict:
     transcript.append(msg)
     if answer:
         from .agents.claims import note, unsupported
-        per_cluster = overview(job_id).get("cell_types_per_cluster") or []
+        ov = overview(job_id)
+        per_cluster = ov.get("cell_types_per_cluster") or []
         problems = celltype_problems(answer, per_cluster)
+        ranking = sorted(((k, v) for k, v in ((ov.get("pseudobulk") or {}).get("cell_types") or {}).items()),
+                         key=lambda kv: -kv[1].get("n_significant", 0))
+        rank_problems = ranking_problems(answer, ranking)
         sf = sample_flags(job_id)
         found = unsupported(answer, sf)
-        if problems or found:
+        if problems or found or rank_problems:
             labels = "; ".join(f"{r['cluster']}: {r['cell_type']}" for r in per_cluster)
             text = []
             if problems:
                 text.append("Guardrail: this answer names cell types the code bank did not assign (" + "; ".join(problems) +
                             "). Treat it as the assistant's own reading of the markers, not a result. The code bank's labels (SingleR): " + labels + ".")
+            if rank_problems:
+                text.append("Guardrail: this answer does not match the code bank's ranking (" + "; ".join(rank_problems) + "). "
+                            + ranking_sentence(ranking))
             if found:
                 text.append(note(found, sf))
             transcript.append({"role": "guardrail", "text": " ".join(text), "at": _now()})

@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 
-from . import code_bundle, codebank, comparisons, extras, fastq, geo, igv, report, results, secrets_store, server_files, singlecell, uploads
+from . import code_bundle, codebank, comparisons, extras, fastq, geo, igv, plots, report, results, secrets_store, server_files, singlecell, uploads
 from .config import settings
 from .jobs import jobs
 from .chat import model as chat_model
@@ -45,6 +45,17 @@ app = FastAPI(title="Omics Copilot", version="0.1.0", lifespan=lifespan)
 
 def _not_found(what: str):
     raise HTTPException(status_code=404, detail=f"{what} not found.")
+
+
+def _plot_json(request: Request, data: dict) -> Response:
+    """Plot data (every gene, every cell) is large JSON that compresses ~5x. Compressed here, not with a site-wide
+    middleware, so file downloads and IGV's byte-range requests are left untouched."""
+    import gzip as _gzip
+    body = json.dumps(data, separators=(",", ":"), allow_nan=False).encode()
+    if "gzip" in request.headers.get("accept-encoding", "") and len(body) > 2000:
+        return Response(_gzip.compress(body, 5), media_type="application/json",
+                        headers={"Content-Encoding": "gzip", "Vary": "Accept-Encoding"})
+    return Response(body, media_type="application/json")
 
 
 # ---- System ---------------------------------------------------------------------------
@@ -301,6 +312,22 @@ def run_de(job_id: str, search: str = "", direction: str = "all", sort: str = "p
                                 order=order, page=page, page_size=page_size)
     except KeyError:
         _not_found("Differential expression table")
+
+
+@app.get("/api/runs/{job_id}/plot/de")
+def run_plot_de(job_id: str, request: Request) -> Response:
+    try:
+        return _plot_json(request, plots.bulk_de(_run_dir_or_404(job_id)))
+    except KeyError:
+        _not_found("Differential expression table")
+
+
+@app.get("/api/runs/{job_id}/plot/pca")
+def run_plot_pca(job_id: str, request: Request) -> Response:
+    try:
+        return _plot_json(request, plots.bulk_pca(_run_dir_or_404(job_id)))
+    except KeyError:
+        _not_found("PCA coordinates")
 
 
 @app.get("/api/runs/{job_id}/enrichment/{collection}/{kind}")
@@ -974,6 +1001,16 @@ def sc_cancel(jid: str) -> dict:
 @app.get("/api/sc/jobs/{jid}/de")
 def sc_de(jid: str, cell_type: str, q: str = "", significant: bool = False, limit: int = 200) -> dict:
     return _sc(singlecell.de_table, jid, cell_type, q, significant, min(max(limit, 1), 2000))
+
+
+@app.get("/api/sc/jobs/{jid}/plot/umap")
+def sc_plot_umap(jid: str, request: Request) -> Response:
+    return _plot_json(request, _sc(plots.sc_umap, jid))
+
+
+@app.get("/api/sc/jobs/{jid}/plot/de")
+def sc_plot_de(jid: str, cell_type: str, request: Request) -> Response:
+    return _plot_json(request, _sc(plots.sc_de, jid, cell_type))
 
 
 @app.get("/api/sc/jobs/{jid}/files/{rel:path}")

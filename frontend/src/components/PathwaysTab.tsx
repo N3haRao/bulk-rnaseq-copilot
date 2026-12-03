@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, fileUrl, type Results } from "../api";
 import { Notice } from "./common";
 import { fmtNum, fmtP } from "../format";
+import { useSort } from "./SortTable";
 
 type Kind = "gsea" | "ora_up" | "ora_down";
 
@@ -55,21 +56,29 @@ export default function PathwaysTab({ jobId, r }: { jobId: string; r: Results })
           <img src={fileUrl(jobId, figure)} alt="Pathway enrichment plot" />
         </figure>
       )}
-      {rows.length > 0 && (
+      {rows.length > 0 && <PathwayTable rows={rows} kind={kind} />}
+    </section>
+  );
+}
+
+type PathRow = Record<string, string>;
+function PathwayTable({ rows, kind }: { rows: PathRow[]; kind: string }) {
+  const t = useSort(rows, undefined, { key: "padj", dir: "asc" });
+  return (
         <div className="table-wrap" style={{ maxHeight: 520, marginTop: 12 }}>
           <table>
             <thead>
               <tr>
-                <th>Pathway</th>
-                {kind === "gsea" ? <th className="num">NES</th> : <th className="num">Genes in overlap</th>}
-                {kind !== "gsea" && <th className="num">Fold enrichment</th>}
-                <th className="num">Set size</th>
-                <th className="num">adj. p-value</th>
+                {t.th("pathway", "Pathway")}
+                {kind === "gsea" ? t.th("NES", "NES", { num: true }) : t.th("n_overlap", "Genes in overlap", { num: true })}
+                {kind !== "gsea" && t.th("fold_enrichment", "Fold enrichment", { num: true })}
+                {t.th("set_size", "Set size", { num: true })}
+                {t.th("padj", "adj. p-value", { num: true, firstDir: "asc" })}
                 <th>{kind === "gsea" ? "Leading-edge genes" : "Genes"}</th>
               </tr>
             </thead>
             <tbody>
-              {rows.slice(0, 100).map((x) => {
+              {t.sorted.slice(0, 100).map((x) => {
                 const genes = (kind === "gsea" ? x.leading_edge_genes : x.overlap_genes) ?? "";
                 return (
                   <tr key={x.pathway}>
@@ -87,7 +96,5 @@ export default function PathwaysTab({ jobId, r }: { jobId: string; r: Results })
             </tbody>
           </table>
         </div>
-      )}
-    </section>
   );
 }

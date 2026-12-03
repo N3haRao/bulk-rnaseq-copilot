@@ -272,3 +272,31 @@ a.type-card:hover { border-color: var(--accent); transform: translateY(-1px); }
 .type-card.disabled { opacity: 0.6; }
 .type-icon { font-size: 1.8rem; }
 .type-foot { display: flex; gap: 10px; align-items: center; margin-top: auto; padding-top: 8px; }
+
+/* Interactive plots */
+.scatter { margin: 4px 0 8px; }
+.scatter-canvas { position: relative; width: 100%; user-select: none; }
+.scatter-canvas canvas { position: absolute; left: 0; top: 0; display: block; }
+.scatter-tip {
+  position: absolute; z-index: 5; pointer-events: none; min-width: 160px; max-width: 280px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+  padding: 6px 9px; font-size: 12.5px; line-height: 1.4;
+}
+.scatter-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-bottom: 4px; }
+.legend-item {
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: 999px; font-size: 12.5px;
+  background: var(--surface-2); color: var(--text); border: 1px solid transparent; cursor: pointer;
+}
+.legend-item.off { opacity: 0.4; text-decoration: line-through; }
+.legend-item .swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+button.small-btn { padding: 3px 10px; font-size: 12.5px; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; background: var(--surface); color: var(--text); padding: 4px 12px; font-size: 13px; }
+.seg button.on { background: var(--accent); color: var(--accent-text); }
+th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+th.sortable:hover { color: var(--accent); }
+th.sortable .sort-arrow { color: var(--muted); font-size: 0.85em; }
+th.sortable[aria-sort="ascending"] .sort-arrow, th.sortable[aria-sort="descending"] .sort-arrow { color: var(--accent); }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover td { background: var(--accent-soft); }
+tr.picked td { background: var(--accent-soft); }

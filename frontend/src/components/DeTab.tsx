@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { api, type DeTable, type Results } from "../api";
+import { useEffect, useMemo, useState } from "react";
+import { api, type DePoints, type DeTable, type Results } from "../api";
+import { useGeneLabels, Volcano } from "./InteractivePlots";
 import { Figures, Notice } from "./common";
 import { fmtInt, fmtNum, fmtP, geneLabel } from "../format";
 
@@ -14,6 +15,10 @@ export default function DeTab({ jobId, r }: { jobId: string; r: Results }) {
   const [page, setPage] = useState(1);
   const [data, setData] = useState<DeTable | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [points, setPoints] = useState<DePoints | null>(null);
+  const labels = useGeneLabels(points);
+  useEffect(() => { api.plotDe(jobId).then(setPoints).catch(() => setPoints(null)); }, [jobId]);
+  const indexOf = useMemo(() => new Map((points?.gene_id ?? []).map((g, i) => [g, i])), [points]);
 
   // Searching for genes looks through all genes, not only the significant ones
   useEffect(() => {
@@ -44,6 +49,13 @@ export default function DeTab({ jobId, r }: { jobId: string; r: Results }) {
 
   return (
     <>
+      {points && (
+        <section className="card">
+          <h2>Volcano and MA plot</h2>
+          <Volcano data={points} labels={labels} testLevel={p.test_level} refLevel={p.reference_level}
+            fileName={`volcano_${p.test_level}_vs_${p.reference_level}`} />
+        </section>
+      )}
       <section className="card">
         <h2>Gene table</h2>
         <p className="muted small">{r.de?.sign_convention}. Fold changes are shrunken estimates ({r.de?.lfc_shrinkage_used}).</p>
@@ -57,7 +69,7 @@ export default function DeTab({ jobId, r }: { jobId: string; r: Results }) {
             <option value="down">Lower in {p.test_level}</option>
             <option value="all">All tested genes</option>
           </select>
-          <span className="muted small">{data && `${fmtInt(data.total)} genes`}</span>
+          <span className="muted small">{data && `${fmtInt(data.total)} genes`} · click a column to sort, a row to label the gene on the plot</span>
         </div>
         {error && <Notice kind="fail">{error}</Notice>}
         {data && data.total === 0 && query && (
@@ -83,7 +95,9 @@ export default function DeTab({ jobId, r }: { jobId: string; r: Results }) {
               </thead>
               <tbody>
                 {data.rows.map((g) => (
-                  <tr key={g.gene_id}>
+                  <tr key={g.gene_id} className={indexOf.has(g.gene_id) ? `clickable${labels.labelled.has(indexOf.get(g.gene_id)!) ? " picked" : ""}` : undefined}
+                    onClick={() => indexOf.has(g.gene_id) && labels.toggle(indexOf.get(g.gene_id)!)}
+                    title={indexOf.has(g.gene_id) ? "Click to label this gene on the volcano plot" : undefined}>
                     <td title={g.gene_id}>{geneLabel(g)}</td>
                     <td className="muted" style={{ maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis" }} title={g.gene_name}>{g.gene_name || "–"}</td>
                     <td className={`num ${g.direction === "up" ? "up" : g.direction === "down" ? "down" : ""}`}>{fmtNum(g.log2FoldChange)}</td>

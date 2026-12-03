@@ -481,6 +481,21 @@ const json = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
+// Data behind the interactive plots (one list per field)
+export type DePoints = {
+  n: number; gene_id: string[]; label: string[]; name: string[]; log2fc: number[]; padj: (number | null)[];
+  pvalue: (number | null)[]; base_mean: (number | null)[]; direction: string[]; padj_cutoff: number; log2fc_cutoff: number;
+  cell_type?: string;
+};
+export type PcaPoints = {
+  samples: string[]; pcs: Record<string, (number | null)[]>; metadata: Record<string, string[]>;
+  percent_variance: Record<string, number | null>;
+};
+export type UmapPoints = {
+  n_cells: number; n_total: number; x: number[]; y: number[];
+  colour_by: Record<string, { levels: string[]; codes: number[] }>;
+};
+
 export const api = {
   examples: () => request<Example[]>("/api/examples"),
   useExample: (name: string) => request<Upload>(`/api/examples/${name}`, { method: "POST" }),
@@ -543,6 +558,8 @@ export const api = {
   run: (id: string) => request<Job>(`/api/runs/${id}`),
   cancel: (id: string) => request<Job>(`/api/runs/${id}/cancel`, { method: "POST" }),
   results: (id: string) => request<Results>(`/api/runs/${id}/results`),
+  plotDe: (id: string) => request<DePoints>(`/api/runs/${id}/plot/de`),
+  plotPca: (id: string) => request<PcaPoints>(`/api/runs/${id}/plot/pca`),
   de: (id: string, q: Record<string, string | number>) =>
     request<DeTable>(`/api/runs/${id}/de?` + new URLSearchParams(Object.entries(q).map(([k, v]) => [k, String(v)]))),
   enrichment: (id: string, folder: string, kind: string) =>
@@ -608,6 +625,9 @@ export const api = {
     jobs: () => request<ScJob[]>("/api/sc/jobs"),
     job: (id: string) => request<ScOverview>(`/api/sc/jobs/${id}`),
     cancel: (id: string) => request<ScJob>(`/api/sc/jobs/${id}/cancel`, { method: "POST" }),
+    plotUmap: (id: string) => request<UmapPoints>(`/api/sc/jobs/${id}/plot/umap`),
+    plotDe: (id: string, cellType: string) =>
+      request<DePoints>(`/api/sc/jobs/${id}/plot/de?` + new URLSearchParams({ cell_type: cellType })),
     de: (id: string, cellType: string, q = "", significant = false) =>
       request<{ cell_type: string; total: number; rows: ScDeRow[] }>(
         `/api/sc/jobs/${id}/de?` + new URLSearchParams({ cell_type: cellType, q, significant: String(significant) })),

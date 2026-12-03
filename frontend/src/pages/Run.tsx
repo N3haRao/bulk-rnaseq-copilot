@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, codeZipUrl, fileUrl, type AgentWarnings, type Job, type ReportStatus, type Results } from "../api";
+import { InteractivePca, InteractiveVolcano } from "../components/InteractivePlots";
+import { useSort } from "../components/SortTable";
 import { Badge, Figures, Markdown, Notice, SourceTag, Stepper, Tabs } from "../components/common";
 import ChatTab from "../components/ChatTab";
 import DeTab from "../components/DeTab";
@@ -221,8 +223,6 @@ function Overview({ jobId, r, onTab, report }: {
   const s = r.summary;
   const p = r.resolved_params;
   const groups = Object.entries(s.group_sizes ?? {}).map(([g, n]) => `${g} (${n})`).join(" and ");
-  const volcano = r.figures.de.find((f) => f.path.endsWith("volcano_plot.png"));
-  const pca = r.figures.samples.find((f) => f.path.endsWith("pca_plot.png"));
   const assoc = r.exploratory.summary?.pc_association ?? [];
   const cond = assoc.find((a) => a.variable === p.condition);
   return (
@@ -283,7 +283,11 @@ function Overview({ jobId, r, onTab, report }: {
       <p className="muted small">
         Full table in the <button className="link" onClick={() => onTab("de")}>Differential expression</button> tab.
       </p>
-      <Figures jobId={jobId} figures={[pca, volcano].filter((f): f is NonNullable<typeof f> => !!f)} />
+      <div className="grid-2">
+        <section className="card"><h2>Samples (PCA)</h2><InteractivePca jobId={jobId} colour={p.condition} height={380} /></section>
+        <section className="card"><h2>Genes (volcano)</h2><InteractiveVolcano jobId={jobId} r={r} height={380} /></section>
+      </div>
+      <p className="muted small">The code bank's figures for papers (PNG, 300 dpi) are in the Samples and Differential expression tabs.</p>
     </>
   );
 }
@@ -357,7 +361,7 @@ function TopGenes({ title, genes, kind }: { title: string; genes: Results["summa
 }
 
 function QcTab({ jobId, r }: { jobId: string; r: Results }) {
-  const rows = r.qc.metrics;
+  const t = useSort(r.qc.metrics);
   return (
     <>
       <section className="card">
@@ -365,11 +369,11 @@ function QcTab({ jobId, r }: { jobId: string; r: Results }) {
         <div className="table-wrap">
           <table>
             <thead>
-              <tr><th>Sample</th><th>Group</th><th className="num">Reads (millions)</th><th className="num">Genes detected</th>
-                <th className="num">% genes with zero reads</th><th>Flags</th></tr>
+              <tr>{t.th("sample_id", "Sample")}{t.th("group", "Group")}{t.th("library_size_millions", "Reads (millions)", { num: true })}
+                {t.th("detected_genes", "Genes detected", { num: true })}{t.th("pct_zero_genes", "% genes with zero reads", { num: true })}{t.th("flags", "Flags")}</tr>
             </thead>
             <tbody>
-              {rows.map((m) => (
+              {t.sorted.map((m) => (
                 <tr key={m.sample_id}>
                   <td>{m.sample_id}</td><td>{m.group}</td>
                   <td className="num">{m.library_size_millions}</td>
@@ -417,6 +421,7 @@ function SamplesTab({ jobId, r }: { jobId: string; r: Results }) {
           )}
         </section>
       )}
+      <section className="card"><h2>PCA (interactive)</h2><InteractivePca jobId={jobId} colour={r.resolved_params.condition} /></section>
       <Figures jobId={jobId} figures={r.figures.samples} />
     </>
   );

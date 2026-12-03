@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { api, compareFileUrl, type ComparePair, type Comparison as ComparisonT } from "../api";
 import { Badge, CheckList, Markdown, Notice, Tabs } from "../components/common";
 import { fmtInt, fmtNum, fmtP, fmtTime } from "../format";
+import { useSort } from "../components/SortTable";
 
 const RUNNING = new Set(["queued", "running"]);
 type Tab = "overview" | "pairs" | "pathways" | "genes" | "methods";
@@ -112,14 +113,15 @@ function verdict(p: ComparePair): { kind: "pass" | "warning" | "info"; text: str
 
 function Overview({ c }: { c: ComparisonT }) {
   const pairs = c.pairs ?? [];
+  const st = useSort(c.study_results ?? []);
   return (
     <>
       <section className="card">
         <h2>Studies</h2>
         <div className="table-wrap"><table>
-          <thead><tr><th>Study</th><th>Compared</th><th>Organism</th><th className="num">Genes matched</th>
-            <th className="num">Significant</th><th className="num">Up</th><th className="num">Down</th></tr></thead>
-          <tbody>{(c.study_results ?? []).map((s) => (
+          <thead><tr>{st.th("label", "Study")}{st.th("comparison", "Compared")}{st.th("organism", "Organism")}{st.th("n_matched", "Genes matched", { num: true })}
+            {st.th("n_significant", "Significant", { num: true })}{st.th("n_up", "Up", { num: true })}{st.th("n_down", "Down", { num: true })}</tr></thead>
+          <tbody>{st.sorted.map((s) => (
             <tr key={s.label}><td><strong>{s.label}</strong><div className="muted small">{s.source === "run" ? "analysis on this site" : "results table"}</div></td>
               <td>{s.comparison}{s.flipped && <span className="muted small"> (flipped)</span>}</td><td>{s.organism}</td>
               <td className="num">{fmtInt(s.n_matched)}</td><td className="num">{fmtInt(s.n_significant)}</td>
@@ -228,14 +230,15 @@ function Pathways({ c }: { c: ComparisonT }) {
 function Recurrent({ c }: { c: ComparisonT }) {
   const rows = c.recurrent_genes ?? [];
   const labels = (c.study_results ?? []).map((s) => s.label);
+  const t = useSort(rows);
   if (!rows.length) return <p className="muted">No gene is significant in more than one study.</p>;
   return (
     <>
       <p className="muted small">Genes significant in two or more studies (first 100), most shared first.{" "}
         {(c.tables ?? []).map((t) => <a key={t} href={compareFileUrl(c.id, t, true)} style={{ marginRight: 12 }}>{t.split("/").pop()}</a>)}</p>
       <div className="table-wrap"><table>
-        <thead><tr><th>Gene</th><th className="num">Up in</th><th className="num">Down in</th>{labels.map((l) => <th key={l} className="num">log2FC {l}</th>)}</tr></thead>
-        <tbody>{rows.map((g) => (
+        <thead><tr>{t.th("gene", "Gene")}{t.th("n_up", "Up in", { num: true })}{t.th("n_down", "Down in", { num: true })}{labels.map((l) => t.th(`log2FC_${l}`, `log2FC ${l}`, { num: true }))}</tr></thead>
+        <tbody>{t.sorted.map((g) => (
           <tr key={g.key}><td><strong>{g.gene}</strong>{g.consistent !== "TRUE" && <span className="muted small"> (mixed)</span>}</td>
             <td className="num up">{g.n_up}</td><td className="num down">{g.n_down}</td>
             {labels.map((l) => <td key={l} className="num">{g[`log2FC_${l}`] ? fmtNum(Number(g[`log2FC_${l}`])) : "–"}</td>)}</tr>))}

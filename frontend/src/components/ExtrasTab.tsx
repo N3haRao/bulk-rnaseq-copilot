@@ -4,6 +4,7 @@ import { Badge, Markdown, Notice } from "./common";
 import ServerPicker, { pickLabel } from "./ServerPicker";
 import { useNavigate } from "react-router-dom";
 import { fmtNum, fmtP } from "../format";
+import { useSort } from "./SortTable";
 
 // Every optional analysis here is drawn from the code bank's manifest (modules.<name>.site): its card,
 // form, results tiles, figures and tables. A new code-bank module appears here without any site code.
@@ -268,9 +269,14 @@ function AnalysisView({ jobId, a }: { jobId: string; a: ExtraAnalysis }) {
   );
 }
 
-function cell(c: ExtraColumn, r: Record<string, string>): { text: string; cls: string } {
+function cellValue(c: ExtraColumn, r: Record<string, string>): string {
   let raw = c.template ? c.template.replace(/\{(\w+)\}/g, (_, k) => r[k] ?? "") : (r[c.value ?? ""] ?? "");
   if ((raw === "" || raw === "NA") && c.fallback) raw = r[c.fallback] ?? "";
+  return raw;
+}
+
+function cell(c: ExtraColumn, r: Record<string, string>): { text: string; cls: string } {
+  const raw = cellValue(c, r);
   const n = Number(raw);
   let text = raw;
   if (c.format === "num0") text = fmtNum(n, 0);
@@ -285,6 +291,7 @@ function cell(c: ExtraColumn, r: Record<string, string>): { text: string; cls: s
 function TopTable({ t, jobId, module }: { t: NonNullable<ExtraAnalysis["top_tables"]>[number]; jobId: string; module: string }) {
   const navigate = useNavigate();
   const igv = t.rows.some((r) => r._locus);
+  const s = useSort(t.rows, (r, label) => { const c = t.columns.find((x) => x.label === label); return c ? cellValue(c, r) : ""; });
   const open = (r: Record<string, string>) =>
     navigate(`/runs/${jobId}/igv?${new URLSearchParams({ module, locus: r._locus, event: r._event ?? "" })}`);
   return (
@@ -294,9 +301,9 @@ function TopTable({ t, jobId, module }: { t: NonNullable<ExtraAnalysis["top_tabl
       {t.rows.length ? (
         <div className="table-wrap" style={{ maxHeight: 360 }}>
           <table>
-            <thead><tr>{t.columns.map((c) => <th key={c.label} className={c.format && c.format !== "flag" ? "num" : ""}>{c.label}</th>)}</tr></thead>
+            <thead><tr>{t.columns.map((c) => s.th(c.label, c.label, { num: !!c.format && c.format !== "flag", firstDir: c.format === "p" ? "asc" : undefined }))}</tr></thead>
             <tbody>
-              {t.rows.map((r, i) => (
+              {s.sorted.map((r, i) => (
                 <tr key={i} className={r._locus ? "clickable" : undefined} title={r._locus ? `Open ${r._locus} in IGV` : undefined}
                   onClick={r._locus ? () => open(r) : undefined}>
                   {t.columns.map((c) => { const x = cell(c, r); return <td key={c.label} className={x.cls}>{x.text}</td>; })}</tr>

@@ -300,3 +300,15 @@ th.sortable[aria-sort="ascending"] .sort-arrow, th.sortable[aria-sort="descendin
 tr.clickable { cursor: pointer; }
 tr.clickable:hover td { background: var(--accent-soft); }
 tr.picked td { background: var(--accent-soft); }
+
+/* Figure cards: the interactive version of a code bank figure, with its PNG one click away */
+.figure-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 540px), 1fr)); gap: 16px; margin: 12px 0; }
+.figure-card { margin: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; box-shadow: var(--shadow); min-width: 0; }
+.figure-card > img { width: 100%; height: auto; display: block; cursor: zoom-in; border-radius: 6px; }
+.figure-card figcaption { color: var(--muted); font-size: 13px; margin-top: 6px; }
+.figure-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.figure-head .seg button { padding: 3px 10px; font-size: 12.5px; }
+.figure-placeholder { min-height: 260px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.chart-wrap { position: relative; width: 100%; }
+.chart-wrap svg { display: block; }
+.legend-item.static { cursor: default; }

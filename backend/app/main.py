@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 
-from . import code_bundle, codebank, comparisons, extras, fastq, geo, igv, plots, report, results, secrets_store, server_files, singlecell, uploads
+from . import code_bundle, codebank, comparisons, extras, fastq, figspecs, geo, igv, plots, report, results, secrets_store, server_files, singlecell, uploads
 from .config import settings
 from .jobs import jobs
 from .chat import model as chat_model
@@ -312,6 +312,22 @@ def run_de(job_id: str, search: str = "", direction: str = "all", sort: str = "p
                                 order=order, page=page, page_size=page_size)
     except KeyError:
         _not_found("Differential expression table")
+
+
+def _figspec(request: Request, base: Path, rel: str) -> Response:
+    """The interactive version of a code bank figure: the chart description built from the table it was drawn from.
+    Callers first pass the figure through the same safe-file check as the image, so only existing figures are read."""
+    return _plot_json(request, figspecs.spec(base, rel))
+
+
+@app.get("/api/runs/{job_id}/figspec/{rel:path}")
+def run_figspec(job_id: str, rel: str, request: Request) -> Response:
+    rd = _run_dir_or_404(job_id)
+    try:
+        results.safe_path(rd, rel)
+    except KeyError:
+        _not_found("Figure")
+    return _figspec(request, rd, rel)
 
 
 @app.get("/api/runs/{job_id}/plot/de")
@@ -717,6 +733,16 @@ def extra_file(job_id: str, module: str, rel: str, download: bool = False):
                         content_disposition_type="attachment" if download else "inline")
 
 
+@app.get("/api/runs/{job_id}/extras/{module}/figspec/{rel:path}")
+def extra_figspec(job_id: str, module: str, rel: str, request: Request) -> Response:
+    d = _extra_dir(job_id, module)
+    try:
+        extras.safe_file(d, rel)
+    except KeyError:
+        _not_found("Figure")
+    return _figspec(request, extras.run_dir_of(d), rel)
+
+
 @app.get("/api/runs/{job_id}/extras/{module}/download")
 def extra_download(job_id: str, module: str):
     try:
@@ -881,6 +907,16 @@ def comparison_file(cid: str, rel: str, download: bool = False):
                         content_disposition_type="attachment" if download else "inline")
 
 
+@app.get("/api/comparisons/{cid}/figspec/{rel:path}")
+def comparison_figspec(cid: str, rel: str, request: Request) -> Response:
+    d = _comparison_dir(cid)
+    try:
+        comparisons.safe_file(d, rel)
+    except KeyError:
+        _not_found("Figure")
+    return _figspec(request, comparisons.run_dir_of(d), rel)
+
+
 @app.get("/api/comparisons/{cid}/download")
 def comparison_download(cid: str):
     try:
@@ -1011,6 +1047,12 @@ def sc_plot_umap(jid: str, request: Request) -> Response:
 @app.get("/api/sc/jobs/{jid}/plot/de")
 def sc_plot_de(jid: str, cell_type: str, request: Request) -> Response:
     return _plot_json(request, _sc(plots.sc_de, jid, cell_type))
+
+
+@app.get("/api/sc/jobs/{jid}/figspec/{rel:path}")
+def sc_figspec(jid: str, rel: str, request: Request) -> Response:
+    _sc(singlecell.safe_file, jid, rel)
+    return _figspec(request, singlecell.run_dir(singlecell._job_dir(jid)), rel)
 
 
 @app.get("/api/sc/jobs/{jid}/files/{rel:path}")

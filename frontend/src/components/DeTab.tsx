@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type DePoints, type DeTable, type Results } from "../api";
 import { useGeneLabels, Volcano } from "./InteractivePlots";
-import { Figures, Notice } from "./common";
+import { Figures, Notice, PngLinks } from "./common";
 import { fmtInt, fmtNum, fmtP, geneLabel } from "../format";
 
 type Direction = "all" | "significant" | "up" | "down";
@@ -123,7 +123,8 @@ export default function DeTab({ jobId, r }: { jobId: string; r: Results }) {
           </div>
         )}
       </section>
-      <Figures jobId={jobId} figures={r.figures.de} />
+      {points && <PngLinks jobId={jobId} figures={r.figures.de.filter((f) => /(volcano_plot|ma_plot)\.png$/.test(f.path))} />}
+      <Figures jobId={jobId} figures={points ? r.figures.de.filter((f) => !/(volcano_plot|ma_plot)\.png$/.test(f.path)) : r.figures.de} />
     </>
   );
 }

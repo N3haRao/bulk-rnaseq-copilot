@@ -3,7 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, codeZipUrl, fileUrl, type AgentWarnings, type Job, type ReportStatus, type Results } from "../api";
 import { InteractivePca, InteractiveVolcano } from "../components/InteractivePlots";
 import { useSort } from "../components/SortTable";
-import { Badge, Figures, Markdown, Notice, SourceTag, Stepper, Tabs } from "../components/common";
+import { Badge, Figures, Markdown, Notice, PngLinks, SourceTag, Stepper, Tabs } from "../components/common";
 import ChatTab from "../components/ChatTab";
 import DeTab from "../components/DeTab";
 import ExtrasTab from "../components/ExtrasTab";
@@ -421,8 +421,9 @@ function SamplesTab({ jobId, r }: { jobId: string; r: Results }) {
           )}
         </section>
       )}
-      <section className="card"><h2>PCA (interactive)</h2><InteractivePca jobId={jobId} colour={r.resolved_params.condition} /></section>
-      <Figures jobId={jobId} figures={r.figures.samples} />
+      <section className="card"><h2>PCA</h2><InteractivePca jobId={jobId} colour={r.resolved_params.condition} />
+        <PngLinks jobId={jobId} figures={r.figures.samples.filter((f) => /pca_(plot|by_.+)\.png$/.test(f.path))} /></section>
+      <Figures jobId={jobId} figures={r.figures.samples.filter((f) => !/pca_(plot|by_.+)\.png$/.test(f.path))} />
     </>
   );
 }

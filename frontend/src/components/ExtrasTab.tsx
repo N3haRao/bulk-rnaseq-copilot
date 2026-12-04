@@ -5,6 +5,7 @@ import ServerPicker, { pickLabel } from "./ServerPicker";
 import { useNavigate } from "react-router-dom";
 import { fmtNum, fmtP } from "../format";
 import { useSort } from "./SortTable";
+import { FigureCards } from "./FigureCard";
 
 // Every optional analysis here is drawn from the code bank's manifest (modules.<name>.site): its card,
 // form, results tiles, figures and tables. A new code-bank module appears here without any site code.
@@ -210,7 +211,6 @@ function Field({ f, value, onChange }: { f: ExtraForm["form"][number]; value: st
 
 // ---- Results of one analysis ---------------------------------------------------------------------------
 function AnalysisView({ jobId, a }: { jobId: string; a: ExtraAnalysis }) {
-  const [zoom, setZoom] = useState<string | null>(null);
   if (RUNNING.has(a.status)) {
     return (
       <ul className="check-list" style={{ marginTop: 12 }}>
@@ -241,19 +241,8 @@ function AnalysisView({ jobId, a }: { jobId: string; a: ExtraAnalysis }) {
         </div>
       )}
       {(a.headline ?? []).map((h, i) => <p key={i} className="small">{inline(h)}</p>)}
-      <div className="figures">
-        {(a.figures ?? []).map((f) => (
-          <figure className="figure" key={f.path}>
-            <img src={extraFileUrl(jobId, a.module, f.path)} alt={f.title} loading="lazy" onClick={() => setZoom(f.path)} />
-            <figcaption><strong>{f.title}</strong>{f.caption}{" "}<a href={extraFileUrl(jobId, a.module, f.path, true)}>Download</a></figcaption>
-          </figure>
-        ))}
-      </div>
-      {zoom && (
-        <div className="lightbox" onClick={() => setZoom(null)} role="dialog" aria-label="Enlarged figure">
-          <img src={extraFileUrl(jobId, a.module, zoom)} alt="" />
-        </div>
-      )}
+      <FigureCards items={(a.figures ?? []).map((f) => ({ key: f.path, title: f.title, caption: f.caption,
+        png: extraFileUrl(jobId, a.module, f.path), download: extraFileUrl(jobId, a.module, f.path, true) }))} />
       {(a.top_tables ?? []).map((t) => <TopTable key={t.title} t={t} jobId={jobId} module={a.module} />)}
       <div className="row" style={{ marginTop: 10 }}>
         <strong>Download:</strong>

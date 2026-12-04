@@ -19,6 +19,7 @@ type Props = {
   yLabel: string;
   hLines?: number[];
   vLines?: number[];
+  diagonal?: boolean;                // dashed y = x line
   radius?: number;
   alpha?: number;
   height?: number;
@@ -175,6 +176,10 @@ export default function Scatter(p: Props) {
     ctx.setLineDash([4, 4]); ctx.strokeStyle = muted;
     for (const v of p.vLines ?? []) { const X = sx(v); ctx.beginPath(); ctx.moveTo(X, M.t); ctx.lineTo(X, M.t + plotH); ctx.stroke(); }
     for (const v of p.hLines ?? []) { const Y = sy(v); ctx.beginPath(); ctx.moveTo(M.l, Y); ctx.lineTo(M.l + plotW, Y); ctx.stroke(); }
+    if (p.diagonal) {
+      const a = Math.min(dom.x0, dom.y0), b = Math.max(dom.x1, dom.y1);
+      ctx.beginPath(); ctx.moveTo(sx(a), sy(a)); ctx.lineTo(sx(b), sy(b)); ctx.stroke();
+    }
     ctx.setLineDash([]);
 
     // points
@@ -235,7 +240,7 @@ export default function Scatter(p: Props) {
     }
     ctx.restore();
   }, [width, height, dom, sx, sy, order, hidden, p.labelled, p.groups, p.group, p.x, p.y, p.label,
-      p.xLabel, p.yLabel, p.hLines, p.vLines, p.radius, p.alpha, p.groupLabels, n, plotW, plotH, scheme]);
+      p.xLabel, p.yLabel, p.hLines, p.vLines, p.diagonal, p.radius, p.alpha, p.groupLabels, n, plotW, plotH, scheme]);
 
   // hover ring and zoom box on a layer of their own, so moving the mouse does not redraw every point
   useEffect(() => {

@@ -3,6 +3,7 @@ import { api, fileUrl, type Results } from "../api";
 import { Notice } from "./common";
 import { fmtNum, fmtP } from "../format";
 import { useSort } from "./SortTable";
+import { FigureCard } from "./FigureCard";
 
 type Kind = "gsea" | "ora_up" | "ora_down";
 
@@ -52,9 +53,8 @@ export default function PathwaysTab({ jobId, r }: { jobId: string; r: Results })
       </div>
       {error && <Notice kind="warning">No results for this choice (for example, too few significant genes).</Notice>}
       {figure && (
-        <figure className="figure" style={{ maxWidth: 760 }}>
-          <img src={fileUrl(jobId, figure)} alt="Pathway enrichment plot" />
-        </figure>
+        <FigureCard key={figure} f={{ key: figure, title: kind === "gsea" ? "GSEA: normalised enrichment scores" : "Over-representation",
+          png: fileUrl(jobId, figure), download: fileUrl(jobId, figure, true) }} />
       )}
       {rows.length > 0 && <PathwayTable rows={rows} kind={kind} />}
     </section>

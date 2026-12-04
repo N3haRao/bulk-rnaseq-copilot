@@ -5,6 +5,7 @@ import remarkGfm from "remark-gfm";
 import { api, scFileUrl, type DePoints, type Figure, type ScMessage, type ScOverview, type UmapPoints } from "../api";
 import { Badge, Markdown, Notice, Tabs } from "../components/common";
 import { UmapPlot, useGeneLabels, Volcano } from "../components/InteractivePlots";
+import { FigureCards } from "../components/FigureCard";
 import { useSort } from "../components/SortTable";
 import { fmtTime } from "../format";
 
@@ -114,20 +115,15 @@ function Progress({ ov, onCancel }: { ov: ScOverview; onCancel: () => void }) {
 }
 
 function FigureGrid({ jobId, figures }: { jobId: string; figures: Figure[] }) {
-  const [zoom, setZoom] = useState<string | null>(null);
-  if (!figures.length) return null;
-  return (
-    <>
-      <div className="figures wide">
-        {figures.map((f) => (
-          <figure className="figure" key={f.path}>
-            <img src={scFileUrl(jobId, f.path)} alt={f.title} loading="lazy" onClick={() => setZoom(f.path)} />
-            <figcaption><strong>{f.title}</strong>{f.caption} <a href={scFileUrl(jobId, f.path, true)}>Download</a></figcaption>
-          </figure>))}
-      </div>
-      {zoom && <div className="lightbox" onClick={() => setZoom(null)} role="dialog" aria-label="Enlarged figure"><img src={scFileUrl(jobId, zoom)} alt="" /></div>}
-    </>
-  );
+  return <FigureCards items={figures.map((f) => ({ key: f.path, title: f.title, caption: f.caption,
+    png: scFileUrl(jobId, f.path), download: scFileUrl(jobId, f.path, true) }))} />;
+}
+
+const isUmap = (f: Figure) => /\/umap_[a-z_]+\.png$/.test(f.path);
+function UmapPngLinks({ ov }: { ov: ScOverview }) {
+  const u = (ov.figures ?? []).filter(isUmap);
+  if (!u.length) return null;
+  return <p className="muted small">The code bank's UMAP figures (PNG): {u.map((f, i) => <span key={f.path}>{i > 0 && " · "}<a href={scFileUrl(ov.id, f.path, true)}>{f.title}</a></span>)}</p>;
 }
 
 const figs = (ov: ScOverview, ...paths: string[]) => (ov.figures ?? []).filter((f) => paths.some((p) => f.path.startsWith(p)));
@@ -143,13 +139,13 @@ function Overview({ ov }: { ov: ScOverview }) {
             <ul>{warnings.map((w) => <li key={w}>{w}</li>)}</ul></details>
         )}
       </section>
-      <InteractiveUmap jobId={ov.id} />
-      <FigureGrid jobId={ov.id} figures={figs(ov, "SC09_pseudobulk_de/de_genes")} />
+      <InteractiveUmap jobId={ov.id} ov={ov} />
+      <FigureGrid jobId={ov.id} figures={figs(ov, "SC09_pseudobulk_de/de_genes", "SC08_composition")} />
     </>
   );
 }
 
-function InteractiveUmap({ jobId }: { jobId: string }) {
+function InteractiveUmap({ jobId, ov, initial }: { jobId: string; ov: ScOverview; initial?: string }) {
   const [data, setData] = useState<UmapPoints | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { api.sc.plotUmap(jobId).then(setData).catch((e) => setErr((e as Error).message)); }, [jobId]);
@@ -158,7 +154,8 @@ function InteractiveUmap({ jobId }: { jobId: string }) {
       <h2>UMAP</h2>
       {err && <Notice kind="warning">The interactive UMAP could not be loaded ({err}); the code bank's figures are under Cell types.</Notice>}
       {!data && !err && <p className="muted"><span className="spinner" /> Loading the cells…</p>}
-      {data && <UmapPlot data={data} />}
+      {data && <UmapPlot data={data} initial={initial} />}
+      <UmapPngLinks ov={ov} />
     </section>
   );
 }
@@ -184,7 +181,8 @@ function CellTypes({ ov }: { ov: ScOverview }) {
           </table>
         </div>
       </section>
-      <FigureGrid jobId={ov.id} figures={figs(ov, "SC07", "SC05", "SC06")} />
+      <InteractiveUmap jobId={ov.id} ov={ov} initial="cluster" />
+      <FigureGrid jobId={ov.id} figures={figs(ov, "SC07", "SC05", "SC06").filter((f) => !isUmap(f))} />
     </>
   );
 }

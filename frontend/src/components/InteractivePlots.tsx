@@ -160,9 +160,9 @@ export function PcaPlot({ data, defaultColour, height = 400 }: { data: PcaPoints
 
 const UMAP_NAMES: Record<string, string> = { cell_type: "cell type", cluster: "cluster", group: "group", sample: "sample" };
 
-export function UmapPlot({ data, height = 520 }: { data: UmapPoints; height?: number }) {
+export function UmapPlot({ data, height = 520, initial }: { data: UmapPoints; height?: number; initial?: string }) {
   const keys = Object.keys(data.colour_by);
-  const [by, setBy] = useState(keys[0] ?? "cluster");
+  const [by, setBy] = useState(initial && data.colour_by[initial] ? initial : keys[0] ?? "cluster");
   const [names, setNames] = useState(true);
   const c = data.colour_by[by];
   const groups = useMemo(() => {
